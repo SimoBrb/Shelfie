@@ -38,6 +38,7 @@ function normIsbn(raw) {
 const cfg = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const setCfg = (k, v) => { try { localStorage.setItem(k, v.trim()); } catch (e) { /* storage blocked */ } };
 const yr = s => String(s || '').match(/\d{4}/)?.[0] || '';
+const nonLatin = s => /[\u0370-\u1DFF\u2E80-\uFFFF]/.test(String(s || ''));
 const isbn13to10 = s => {
   if (!s.startsWith('978')) return '';
   const b = s.slice(3, 12), t = [...b].reduce((a, d, i) => a + +d * (10 - i), 0), c = (11 - t % 11) % 11;
@@ -91,7 +92,10 @@ async function lookup(isbn) {
   });
   if (!got.length) return { m: null, errs };
   const m = { covers: got.map(g => g.cover).filter(Boolean), src: got.map(g => g.src).join(' + ') };
-  for (const k of ['title', 'authors', 'publisher', 'year', 'pages']) m[k] = got.map(g => g[k]).find(Boolean) || (k === 'pages' ? null : '');
+  for (const k of ['title', 'authors', 'publisher', 'year', 'pages']) {
+    const vals = got.map(g => g[k]);
+    m[k] = (k === 'title' || k === 'authors' ? vals.find(v => v && !nonLatin(v)) : null) || vals.find(Boolean) || (k === 'pages' ? null : '');
+  }
   return { m, errs };
 }
 
@@ -101,7 +105,10 @@ const coverList = b => [...new Set([b.cover, ...(b.covers || []),
 
 const isBlank = (b, k) => !b[k] || (k === 'title' && /^ISBN \d/.test(b[k]));
 const mergeMeta = (b, m) => {
-  for (const k of ['title', 'authors', 'publisher', 'year', 'pages']) if (isBlank(b, k) && m[k]) b[k] = m[k];
+  for (const k of ['title', 'authors', 'publisher', 'year', 'pages']) {
+    const bad = isBlank(b, k) || ((k === 'title' || k === 'authors') && nonLatin(b[k]) && m[k] && !nonLatin(m[k]));
+    if (bad && m[k]) b[k] = m[k];
+  }
   b.covers = m.covers; b.src = m.src;
 };
 
@@ -119,7 +126,7 @@ const addIsbn = (isbn, status) => (queue = queue.then(() => addNow(isbn, status)
 /* ---------- UI ---------- */
 function toast(msg) {
   const t = $('#toast');
-  (document.querySelector('dialog[open]') || document.body).append(t);
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(t);
   t.textContent = msg; t.classList.add('on');
   clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('on'), 2200);
 }
@@ -166,9 +173,10 @@ $('#fStars').onclick = e => {
 };
 const fillForm = () => {
   $('#fTitle').value = cur.title; $('#fAuthors').value = cur.authors;
-  $('#fMeta').textContent = [cur.publisher, cur.year, cur.pages && cur.pages + ' pages', 'ISBN ' + cur.isbn, cur.src && 'via ' + cur.src].filter(Boolean).join(', ');
+  $('#fMeta').textContent = [cur.publisher, cur.year, cur.pages && cur.pages + ' pages', /^\d/.test(cur.isbn) && 'ISBN ' + cur.isbn, cur.src && 'via ' + cur.src].filter(Boolean).join(', ');
 };
 $('#fRetry').onclick = async () => {
+  if (!/^\d/.test(cur.isbn)) return toast('This book has no ISBN to look up');
   toast('Looking up…');
   const { m, errs } = await lookup(cur.isbn);
   if (!m) return toast('Still not found' + (errs[0] ? ': ' + errs[0] : ''));
@@ -229,7 +237,7 @@ $('#backupBtn').onclick = () => { $('#gkey').value = cfg('gkey'); $('#backupDlg'
 $('#saveKey').onclick = () => { setCfg('gkey', $('#gkey').value); toast('Key saved'); };
 $('#retryAll').onclick = async () => {
   setCfg('gkey', $('#gkey').value);
-  const miss = books.filter(b => /^ISBN \d/.test(b.title));
+  const miss = books.filter(b => /^\d/.test(b.isbn) && (/^ISBN \d/.test(b.title) || nonLatin(b.authors)));
   if (!miss.length) return toast('Nothing to retry');
   let ok = 0;
   for (const [i, b] of miss.entries()) {
@@ -255,6 +263,66 @@ $('#importFile').onchange = async e => {
     await putMany(ok); books = await all(); render(); toast(`Imported ${ok.length} books`);
   } catch (err) { toast('Invalid file'); }
   e.target.value = '';
+};
+
+/* ---------- Search by title ---------- */
+let findMode = 'fix', found = [];
+async function searchBooks(q) {
+  const key = cfg('gkey');
+  const g = fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&country=IT&printType=books&maxResults=10${key ? '&key=' + encodeURIComponent(key) : ''}`)
+    .then(async r => {
+      if (!r.ok) throw new Error(r.status === 429 || r.status === 403 ? 'Google Books is rate-limiting requests: add an API key in Settings' : 'Google Books error ' + r.status);
+      return ((await r.json()).items || []).map(it => {
+        const v = it.volumeInfo;
+        return { title: v.title + (v.subtitle ? ': ' + v.subtitle : ''), authors: (v.authors || []).join(', '), publisher: v.publisher || '',
+          year: yr(v.publishedDate), pages: v.pageCount || null, cover: (v.imageLinks?.thumbnail || '').replace('http:', 'https:'),
+          isbn: (v.industryIdentifiers || []).find(x => x.type === 'ISBN_13')?.identifier || '', src: 'Google Books' };
+      });
+    });
+  const o = fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&fields=title,author_name,publisher,isbn,number_of_pages_median,cover_i&limit=10`)
+    .then(async r => {
+      if (!r.ok) throw new Error('Open Library error ' + r.status);
+      return ((await r.json()).docs || []).map(w => ({ title: w.title, authors: (w.author_name || []).join(', '), publisher: w.publisher?.[0] || '',
+        year: '', pages: w.number_of_pages_median || null, cover: w.cover_i ? `https://covers.openlibrary.org/b/id/${w.cover_i}-M.jpg` : '',
+        isbn: (w.isbn || []).find(x => /^97[89]\d{10}$/.test(x)) || '', src: 'Open Library' }));
+    });
+  const [rg, ro] = await Promise.allSettled([g, o]);
+  const bad = [rg, ro].find(r => r.status === 'rejected');
+  return { list: [...(rg.value || []), ...(ro.value || [])].filter(x => x.title),
+    err: bad && (bad.reason instanceof TypeError ? 'A source is unreachable' : bad.reason.message) };
+}
+const resRow = (r, i) => `<button class="book s-none" data-r="${i}">${r.cover ? `<img src="${esc(r.cover)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="ph"></div>'}
+  <span class="t"><b>${esc(r.title)}</b><i>${esc(r.authors)}</i><small>${esc([r.publisher, r.year, r.src].filter(Boolean).join(', '))}</small></span></button>`;
+async function doFind() {
+  const q = $('#findQ').value.trim(); if (!q) return;
+  $('#findRes').innerHTML = '<p class="hint">Searching…</p>';
+  const { list, err } = await searchBooks(q);
+  found = list;
+  $('#findRes').innerHTML = (list.length ? list.map(resRow).join('') : '<p class="empty">No results. Try fewer words, for example just the title.</p>')
+    + (err ? `<p class="hint">${esc(err)}</p>` : '');
+}
+function openFind(mode, q = '') {
+  findMode = mode; found = []; $('#findQ').value = q; $('#findRes').innerHTML = '';
+  $('#findDlg').showModal(); if (q) doFind();
+}
+$('#fFind').onclick = () => openFind('fix', [cur.title, cur.authors].filter(t => t && !/^ISBN \d/.test(t)).join(' '));
+$('#addByTitle').onclick = () => openFind('add');
+$('#findGo').onclick = doFind;
+$('#findQ').onkeydown = e => { if (e.key === 'Enter') doFind(); };
+$('#findClose').onclick = () => $('#findDlg').close();
+$('#findRes').onclick = async e => {
+  const el = e.target.closest('.book'); if (!el) return;
+  const r = found[+el.dataset.r], covers = r.cover ? [r.cover] : [];
+  if (findMode === 'fix') {
+    Object.assign(cur, { title: r.title, authors: r.authors, publisher: r.publisher, year: r.year, pages: r.pages, covers, src: r.src + ' (picked by title)' });
+    await put(cur); render(); fillForm(); $('#findDlg').close(); toast('Updated');
+  } else {
+    const isbn = r.isbn || 't' + Date.now();
+    if (books.some(b => b.isbn === isbn)) return toast('Already in your library');
+    const b = { isbn, status: $('#scanStatus').value, rating: 0, review: '', added: Date.now(),
+      title: r.title, authors: r.authors, publisher: r.publisher, year: r.year, pages: r.pages, covers, src: r.src };
+    await put(b); books.push(b); render(); toast('Added: ' + b.title);
+  }
 };
 
 /* ---------- Startup ---------- */

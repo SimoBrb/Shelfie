@@ -33,6 +33,7 @@
     <input id="manual" type="text" inputmode="numeric" placeholder="978…">
     <button id="manualBtn" class="btn">Add</button>
   </div>
+  <button id="addByTitle" class="btn full">Search by title instead</button>
   <button id="scanClose" class="btn p full">Done</button>
 </dialog>
 
@@ -43,6 +44,7 @@
   <input id="fAuthors" type="text">
   <p id="fMeta" class="hint"></p>
   <button id="fRetry" class="btn full">Retry lookup</button>
+  <button id="fFind" class="btn full">Search by title</button>
   <label for="fStatus">Status</label>
   <select id="fStatus"></select>
   <label>Rating</label>
@@ -62,13 +64,23 @@
   <input id="gkey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key">
   <p class="hint">Without a key, Google Books blocks many requests and books aren’t found. The key stays on this phone.</p>
   <button id="saveKey" class="btn full">Save key</button>
-  <button id="retryAll" class="btn full">Retry books that weren’t found</button>
+  <button id="retryAll" class="btn full">Retry incomplete books</button>
   <h2 class="gap">Backup</h2>
   <p class="hint">Your books are stored only on this phone. Export a backup file every now and then.</p>
   <button id="exportBtn" class="btn p full">Export backup</button>
   <label for="importFile">Import a backup</label>
   <input id="importFile" type="file" accept="application/json,.json">
   <button id="backupClose" class="btn full">Close</button>
+</dialog>
+
+<dialog id="findDlg">
+  <h2>Search by title</h2>
+  <div class="row">
+    <input id="findQ" type="search" placeholder="Title and author" aria-label="Title and author">
+    <button id="findGo" class="btn p">Search</button>
+  </div>
+  <div id="findRes"></div>
+  <button id="findClose" class="btn full">Close</button>
 </dialog>
 
 <script src="app.js" defer></script>
