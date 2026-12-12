@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f5c4d">
+<title>Biblioteca</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Biblioteca <span id="count"></span></h1>
+    <button id="backupBtn" class="link">Backup</button>
+  </div>
+  <input id="q" type="search" placeholder="Cerca titolo, autore o ISBN" aria-label="Cerca">
+  <div id="chips" role="group" aria-label="Filtra per stato"></div>
+</header>
+
+<main id="list"></main>
+<button id="scanBtn" class="fab">Scansiona</button>
+<div id="toast" role="status"></div>
+
+<dialog id="scanDlg">
+  <video id="video" playsinline muted></video>
+  <p id="scanMsg" class="hint">Inquadra il codice a barre sul retro del libro.</p>
+  <label for="scanStatus">Aggiungi come</label>
+  <select id="scanStatus"></select>
+  <label for="manual">Oppure scrivi l’ISBN</label>
+  <div class="row">
+    <input id="manual" type="text" inputmode="numeric" placeholder="978…">
+    <button id="manualBtn" class="btn">Aggiungi</button>
+  </div>
+  <button id="scanClose" class="btn p full">Fine</button>
+</dialog>
+
+<dialog id="bookDlg">
+  <label for="fTitle">Titolo</label>
+  <input id="fTitle" type="text">
+  <label for="fAuthors">Autore</label>
+  <input id="fAuthors" type="text">
+  <p id="fMeta" class="hint"></p>
+  <label for="fStatus">Stato</label>
+  <select id="fStatus"></select>
+  <label>Valutazione</label>
+  <div class="stars" id="fStars"></div>
+  <label for="fReview">Recensione</label>
+  <textarea id="fReview" rows="6"></textarea>
+  <div class="row">
+    <button id="fDel" class="btn d">Elimina</button>
+    <button id="fClose" class="btn">Chiudi</button>
+    <button id="fSave" class="btn p">Salva</button>
+  </div>
+</dialog>
+
+<dialog id="backupDlg">
+  <p>I libri sono salvati solo su questo telefono. Esporta un file di backup ogni tanto.</p>
+  <button id="exportBtn" class="btn p full">Esporta backup</button>
+  <label for="importFile">Importa un backup</label>
+  <input id="importFile" type="file" accept="application/json,.json">
+  <button id="backupClose" class="btn full">Chiudi</button>
+</dialog>
+
+<script src="app.js" defer></script>
+</body>
+</html>
