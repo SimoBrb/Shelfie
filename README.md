@@ -1,21 +1,21 @@
-# Biblioteca
+# Library
 
-PWA personale per catalogare i libri: scansione ISBN, libreria, stato di lettura, voti e recensioni.
-Nessun backend: i dati stanno nel browser del telefono (IndexedDB).
+Personal PWA to catalog your books: ISBN scanning, library view, reading status, ratings and reviews.
+No backend: your data lives in the phone's browser (IndexedDB).
 
-## Struttura
+## Structure
 index.html · style.css · app.js · sw.js · manifest.webmanifest · icons/ · .nojekyll
 
-## Pubblicazione su GitHub Pages
-1. Crea un repository (es. `biblioteca`) e carica tutto il contenuto di questa cartella nella radice.
-2. Settings → Pages → Source: "Deploy from a branch" → branch `main`, cartella `/ (root)` → Save.
-3. Dopo ~1 minuto l'app è su `https://TUOUSER.github.io/biblioteca/`.
+## Publishing on GitHub Pages
+1. Create a repository (e.g. `library`) and upload the contents of this folder to its root.
+2. Settings → Pages → Source: "Deploy from a branch" → branch `main`, folder `/ (root)` → Save.
+3. After about a minute the app is live at `https://YOURUSER.github.io/library/`.
 
-## Installazione su Android
-Apri l'indirizzo con Chrome, menu ⋮ → "Installa app" (o "Aggiungi a schermata Home"). Consenti la camera alla prima scansione.
+## Installing on Android
+Open the URL in Chrome, then menu ⋮ → "Install app" (or "Add to Home screen"). Allow camera access on the first scan.
 
-## Aggiornamenti
-Dopo un push, apri l'app due volte (la prima scarica la nuova versione, la seconda la usa). Se cambi la lista dei file in `sw.js`, incrementa `V`.
+## Updates
+After a push, open the app twice (the first launch downloads the new version, the second uses it). If you change the file list in `sw.js`, bump `V`.
 
 ## Backup
-Pulsante "Backup" → "Esporta backup" salva un file JSON; lo stesso menu lo reimporta.
+"Backup" button → "Export backup" saves a JSON file; the same menu imports it back.

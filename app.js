@@ -1,10 +1,10 @@
 'use strict';
-const STATUS = { tbr: 'Da leggere', reading: 'In lettura', read: 'Letto', dnf: 'Abbandonato' };
+const STATUS = { tbr: 'To read', reading: 'Reading', read: 'Read', dnf: 'Dropped' };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let books = [], filter = 'all', cur = null, rating = 0, stream = null, timer = null;
 
-/* ---------- Database locale (IndexedDB) ---------- */
+/* ---------- Local database (IndexedDB) ---------- */
 const dbp = new Promise((res, rej) => {
   const r = indexedDB.open('biblioteca', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('books', { keyPath: 'isbn' });
@@ -34,7 +34,7 @@ function normIsbn(raw) {
   return /^97[89]\d{10}$/.test(s) && sum13(s) % 10 === 0 ? s : null;
 }
 
-/* ---------- Metadati: Open Library, poi Google Books ---------- */
+/* ---------- Metadata: Open Library, then Google Books ---------- */
 async function lookup(isbn) {
   try {
     const r = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
@@ -47,7 +47,7 @@ async function lookup(isbn) {
       pages: d.number_of_pages || null,
       cover: d.cover?.medium || ''
     };
-  } catch (e) { /* passa alla fonte successiva */ }
+  } catch (e) { /* fall through to the next source */ }
   try {
     const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
     const v = (await r.json()).items?.[0]?.volumeInfo;
@@ -59,21 +59,21 @@ async function lookup(isbn) {
       pages: v.pageCount || null,
       cover: (v.imageLinks?.thumbnail || '').replace('http:', 'https:')
     };
-  } catch (e) { /* non trovato */ }
+  } catch (e) { /* not found */ }
   return null;
 }
 
 async function addIsbn(isbn, status) {
-  if (books.some(b => b.isbn === isbn)) return toast('Già in libreria');
+  if (books.some(b => b.isbn === isbn)) return toast('Already in your library');
   const m = await lookup(isbn);
   const b = { isbn, status, rating: 0, review: '', added: Date.now(),
     ...(m || { title: 'ISBN ' + isbn, authors: '', publisher: '', year: '', pages: null, cover: '' }) };
   if (books.some(x => x.isbn === isbn)) return;
   await put(b); books.push(b); render();
-  toast(m ? 'Aggiunto: ' + b.title : 'Non trovato: apri il libro e completa i dati');
+  toast(m ? 'Added: ' + b.title : 'Not found: open the book and fill in the details');
 }
 
-/* ---------- Interfaccia ---------- */
+/* ---------- UI ---------- */
 function toast(msg) {
   const t = $('#toast');
   (document.querySelector('dialog[open]') || document.body).append(t);
@@ -93,12 +93,12 @@ function render() {
     .sort((a, b) => b.added - a.added);
   $('#count').textContent = books.length || '';
   $('#list').innerHTML = list.length ? list.map(row).join('')
-    : `<p class="empty">${books.length ? 'Nessun libro con questi filtri.' : 'La libreria è vuota. Tocca Scansiona e inquadra il codice a barre sul retro di un libro.'}</p>`;
+    : `<p class="empty">${books.length ? 'No books match these filters.' : 'Your library is empty. Tap Scan and point the camera at the barcode on the back of a book.'}</p>`;
 }
 
 const opts = Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 $('#scanStatus').innerHTML = opts; $('#fStatus').innerHTML = opts;
-$('#chips').innerHTML = [['all', 'Tutti'], ...Object.entries(STATUS)]
+$('#chips').innerHTML = [['all', 'All'], ...Object.entries(STATUS)]
   .map(([k, v]) => `<button class="chip" data-f="${k}" aria-pressed="${k === filter}">${v}</button>`).join('');
 $('#chips').onclick = e => {
   const c = e.target.closest('.chip'); if (!c) return;
@@ -109,9 +109,9 @@ $('#chips').onclick = e => {
 $('#q').oninput = render;
 $('#list').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
 
-/* ---------- Scheda libro ---------- */
+/* ---------- Book details ---------- */
 const paintStars = () => $('#fStars').innerHTML = [1, 2, 3, 4, 5]
-  .map(n => `<button type="button" data-r="${n}" class="${n <= rating ? 'on' : ''}" aria-label="${n} stelle">★</button>`).join('');
+  .map(n => `<button type="button" data-r="${n}" class="${n <= rating ? 'on' : ''}" aria-label="${n} stars">★</button>`).join('');
 $('#fStars').onclick = e => {
   const n = +e.target.dataset.r; if (!n) return;
   rating = rating === n ? 0 : n; paintStars();
@@ -120,30 +120,30 @@ $('#list').onclick = e => {
   const el = e.target.closest('.book'); if (!el) return;
   cur = books.find(b => b.isbn === el.dataset.i); rating = cur.rating || 0;
   $('#fTitle').value = cur.title; $('#fAuthors').value = cur.authors;
-  $('#fMeta').textContent = [cur.publisher, cur.year, cur.pages && cur.pages + ' pagine', 'ISBN ' + cur.isbn].filter(Boolean).join(', ');
+  $('#fMeta').textContent = [cur.publisher, cur.year, cur.pages && cur.pages + ' pages', 'ISBN ' + cur.isbn].filter(Boolean).join(', ');
   $('#fStatus').value = cur.status; $('#fReview').value = cur.review || '';
   paintStars(); $('#bookDlg').showModal();
 };
 $('#fSave').onclick = async () => {
   Object.assign(cur, { title: $('#fTitle').value.trim() || cur.title, authors: $('#fAuthors').value.trim(),
     status: $('#fStatus').value, rating, review: $('#fReview').value });
-  await put(cur); render(); $('#bookDlg').close(); toast('Salvato');
+  await put(cur); render(); $('#bookDlg').close(); toast('Saved');
 };
 $('#fDel').onclick = async () => {
-  if (!confirm('Eliminare questo libro?')) return;
+  if (!confirm('Delete this book?')) return;
   await del(cur.isbn); books = books.filter(b => b !== cur); render(); $('#bookDlg').close();
 };
 $('#fClose').onclick = () => $('#bookDlg').close();
 
-/* ---------- Scanner (BarcodeDetector di Chrome per Android) ---------- */
+/* ---------- Scanner (Chrome for Android's BarcodeDetector) ---------- */
 async function openScan() {
   const msg = $('#scanMsg'), v = $('#video');
-  msg.textContent = 'Inquadra il codice a barre sul retro del libro.';
+  msg.textContent = 'Point the camera at the barcode on the back of the book.';
   $('#scanDlg').showModal();
-  if (!('BarcodeDetector' in window)) { msg.textContent = 'Scansione non supportata da questo browser: usa Chrome o scrivi l’ISBN.'; return; }
+  if (!('BarcodeDetector' in window)) { msg.textContent = 'Scanning isn’t supported in this browser: use Chrome or type the ISBN.'; return; }
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
-  } catch (e) { msg.textContent = 'Camera non disponibile: consenti l’accesso alla camera per questo sito.'; return; }
+  } catch (e) { msg.textContent = 'Camera unavailable: allow camera access for this site.'; return; }
   v.srcObject = stream; await v.play();
   const detector = new BarcodeDetector({ formats: ['ean_13'] }), seen = new Set();
   timer = setInterval(async () => {
@@ -153,7 +153,7 @@ async function openScan() {
         const isbn = normIsbn(c.rawValue);
         if (isbn && !seen.has(isbn)) { seen.add(isbn); navigator.vibrate?.(60); addIsbn(isbn, $('#scanStatus').value); }
       }
-    } catch (e) { /* frame non leggibile */ }
+    } catch (e) { /* unreadable frame */ }
   }, 250);
 }
 $('#scanDlg').addEventListener('close', () => {
@@ -163,7 +163,7 @@ $('#scanBtn').onclick = openScan;
 $('#scanClose').onclick = () => $('#scanDlg').close();
 $('#manualBtn').onclick = () => {
   const isbn = normIsbn($('#manual').value);
-  if (!isbn) return toast('ISBN non valido: controlla le cifre');
+  if (!isbn) return toast('Invalid ISBN: check the digits');
   $('#manual').value = ''; addIsbn(isbn, $('#scanStatus').value);
 };
 
@@ -173,7 +173,7 @@ $('#backupClose').onclick = () => $('#backupDlg').close();
 $('#exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify({ version: 1, books }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `biblioteca-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  a.href = URL.createObjectURL(blob); a.download = `library-${new Date().toISOString().slice(0, 10)}.json`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $('#importFile').onchange = async e => {
@@ -181,14 +181,14 @@ $('#importFile').onchange = async e => {
   try {
     const d = JSON.parse(await f.text());
     const ok = ((Array.isArray(d) ? d : d.books) || []).filter(b => b && b.isbn && b.title);
-    await putMany(ok); books = await all(); render(); toast(`Importati ${ok.length} libri`);
-  } catch (err) { toast('File non valido'); }
+    await putMany(ok); books = await all(); render(); toast(`Imported ${ok.length} books`);
+  } catch (err) { toast('Invalid file'); }
   e.target.value = '';
 };
 
-/* ---------- Avvio ---------- */
+/* ---------- Startup ---------- */
 (async () => {
-  try { books = await all(); } catch (e) { toast('Archivio non disponibile in questo browser'); }
+  try { books = await all(); } catch (e) { toast('Storage isn’t available in this browser'); }
   render();
   navigator.storage?.persist?.();
 })();

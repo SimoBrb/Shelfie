@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f5c4d">
-<title>Biblioteca</title>
+<title>Library</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
@@ -12,55 +12,55 @@
 <body>
 <header>
   <div class="top">
-    <h1>Biblioteca <span id="count"></span></h1>
+    <h1>Library <span id="count"></span></h1>
     <button id="backupBtn" class="link">Backup</button>
   </div>
-  <input id="q" type="search" placeholder="Cerca titolo, autore o ISBN" aria-label="Cerca">
-  <div id="chips" role="group" aria-label="Filtra per stato"></div>
+  <input id="q" type="search" placeholder="Search title, author or ISBN" aria-label="Search">
+  <div id="chips" role="group" aria-label="Filter by status"></div>
 </header>
 
 <main id="list"></main>
-<button id="scanBtn" class="fab">Scansiona</button>
+<button id="scanBtn" class="fab">Scan</button>
 <div id="toast" role="status"></div>
 
 <dialog id="scanDlg">
   <video id="video" playsinline muted></video>
-  <p id="scanMsg" class="hint">Inquadra il codice a barre sul retro del libro.</p>
-  <label for="scanStatus">Aggiungi come</label>
+  <p id="scanMsg" class="hint">Point the camera at the barcode on the back of the book.</p>
+  <label for="scanStatus">Add as</label>
   <select id="scanStatus"></select>
-  <label for="manual">Oppure scrivi l’ISBN</label>
+  <label for="manual">Or type the ISBN</label>
   <div class="row">
     <input id="manual" type="text" inputmode="numeric" placeholder="978…">
-    <button id="manualBtn" class="btn">Aggiungi</button>
+    <button id="manualBtn" class="btn">Add</button>
   </div>
-  <button id="scanClose" class="btn p full">Fine</button>
+  <button id="scanClose" class="btn p full">Done</button>
 </dialog>
 
 <dialog id="bookDlg">
-  <label for="fTitle">Titolo</label>
+  <label for="fTitle">Title</label>
   <input id="fTitle" type="text">
-  <label for="fAuthors">Autore</label>
+  <label for="fAuthors">Author</label>
   <input id="fAuthors" type="text">
   <p id="fMeta" class="hint"></p>
-  <label for="fStatus">Stato</label>
+  <label for="fStatus">Status</label>
   <select id="fStatus"></select>
-  <label>Valutazione</label>
+  <label>Rating</label>
   <div class="stars" id="fStars"></div>
-  <label for="fReview">Recensione</label>
+  <label for="fReview">Review</label>
   <textarea id="fReview" rows="6"></textarea>
   <div class="row">
-    <button id="fDel" class="btn d">Elimina</button>
-    <button id="fClose" class="btn">Chiudi</button>
-    <button id="fSave" class="btn p">Salva</button>
+    <button id="fDel" class="btn d">Delete</button>
+    <button id="fClose" class="btn">Close</button>
+    <button id="fSave" class="btn p">Save</button>
   </div>
 </dialog>
 
 <dialog id="backupDlg">
-  <p>I libri sono salvati solo su questo telefono. Esporta un file di backup ogni tanto.</p>
-  <button id="exportBtn" class="btn p full">Esporta backup</button>
-  <label for="importFile">Importa un backup</label>
+  <p>Your books are stored only on this phone. Export a backup file every now and then.</p>
+  <button id="exportBtn" class="btn p full">Export backup</button>
+  <label for="importFile">Import a backup</label>
   <input id="importFile" type="file" accept="application/json,.json">
-  <button id="backupClose" class="btn full">Chiudi</button>
+  <button id="backupClose" class="btn full">Close</button>
 </dialog>
 
 <script src="app.js" defer></script>
