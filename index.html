@@ -13,7 +13,7 @@
 <header>
   <div class="top">
     <h1>Library <span id="count"></span></h1>
-    <button id="backupBtn" class="link">Backup</button>
+    <button id="backupBtn" class="link">Settings</button>
   </div>
   <input id="q" type="search" placeholder="Search title, author or ISBN" aria-label="Search">
   <div id="chips" role="group" aria-label="Filter by status"></div>
@@ -42,6 +42,7 @@
   <label for="fAuthors">Author</label>
   <input id="fAuthors" type="text">
   <p id="fMeta" class="hint"></p>
+  <button id="fRetry" class="btn full">Retry lookup</button>
   <label for="fStatus">Status</label>
   <select id="fStatus"></select>
   <label>Rating</label>
@@ -56,7 +57,14 @@
 </dialog>
 
 <dialog id="backupDlg">
-  <p>Your books are stored only on this phone. Export a backup file every now and then.</p>
+  <h2>Book lookup</h2>
+  <label for="gkey">Google Books API key (recommended)</label>
+  <input id="gkey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key">
+  <p class="hint">Without a key, Google Books blocks many requests and books aren’t found. The key stays on this phone.</p>
+  <button id="saveKey" class="btn full">Save key</button>
+  <button id="retryAll" class="btn full">Retry books that weren’t found</button>
+  <h2 class="gap">Backup</h2>
+  <p class="hint">Your books are stored only on this phone. Export a backup file every now and then.</p>
   <button id="exportBtn" class="btn p full">Export backup</button>
   <label for="importFile">Import a backup</label>
   <input id="importFile" type="file" accept="application/json,.json">

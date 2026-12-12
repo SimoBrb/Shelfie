@@ -17,5 +17,12 @@ Open the URL in Chrome, then menu ⋮ → "Install app" (or "Add to Home screen"
 ## Updates
 After a push, open the app twice (the first launch downloads the new version, the second uses it). If you change the file list in `sw.js`, bump `V`.
 
+## Google Books API key (strongly recommended)
+Without a key Google Books throttles requests and many books are not found.
+1. console.cloud.google.com → create a project → APIs & Services → Library → enable "Books API".
+2. Credentials → Create credentials → API key. Restrict it: HTTP referrers `https://YOURUSER.github.io/*` and API restriction "Books API".
+3. In the app: Settings → paste the key → Save key → "Retry books that weren't found".
+The key is stored only in the phone's browser, never in the repository.
+
 ## Backup
-"Backup" button → "Export backup" saves a JSON file; the same menu imports it back.
+Settings → "Export backup" → "Export backup" saves a JSON file; the same screen imports it back.

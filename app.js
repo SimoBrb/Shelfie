@@ -34,44 +34,87 @@ function normIsbn(raw) {
   return /^97[89]\d{10}$/.test(s) && sum13(s) % 10 === 0 ? s : null;
 }
 
-/* ---------- Metadata: Open Library, then Google Books ---------- */
-async function lookup(isbn) {
-  try {
-    const r = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
-    const d = (await r.json())['ISBN:' + isbn];
-    if (d && d.title) return {
-      title: d.title + (d.subtitle ? ': ' + d.subtitle : ''),
-      authors: (d.authors || []).map(a => a.name).join(', '),
-      publisher: d.publishers?.[0]?.name || '',
-      year: (d.publish_date || '').match(/\d{4}/)?.[0] || '',
-      pages: d.number_of_pages || null,
-      cover: d.cover?.medium || ''
-    };
-  } catch (e) { /* fall through to the next source */ }
-  try {
-    const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-    const v = (await r.json()).items?.[0]?.volumeInfo;
-    if (v && v.title) return {
-      title: v.title + (v.subtitle ? ': ' + v.subtitle : ''),
-      authors: (v.authors || []).join(', '),
-      publisher: v.publisher || '',
-      year: (v.publishedDate || '').slice(0, 4),
-      pages: v.pageCount || null,
+/* ---------- Metadata: Google Books + Open Library, merged ---------- */
+const cfg = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const setCfg = (k, v) => { try { localStorage.setItem(k, v.trim()); } catch (e) { /* storage blocked */ } };
+const yr = s => String(s || '').match(/\d{4}/)?.[0] || '';
+const isbn13to10 = s => {
+  if (!s.startsWith('978')) return '';
+  const b = s.slice(3, 12), t = [...b].reduce((a, d, i) => a + +d * (10 - i), 0), c = (11 - t % 11) % 11;
+  return b + (c === 10 ? 'X' : c);
+};
+
+async function viaGoogle(isbn) {
+  const key = cfg('gkey'), i10 = isbn13to10(isbn);
+  for (const q of ['isbn:' + isbn, isbn, i10 && 'isbn:' + i10]) {
+    if (!q) continue;
+    const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&country=IT&maxResults=5${key ? '&key=' + encodeURIComponent(key) : ''}`);
+    if (r.status === 429 || r.status === 403)
+      throw new Error(key ? `Google Books refused the request (${r.status}): check your key and quota` : 'Google Books is rate-limiting requests: add an API key in Settings');
+    if (!r.ok) continue;
+    const items = (await r.json()).items || [];
+    const hit = q.startsWith('isbn:') ? items[0]
+      : items.find(it => (it.volumeInfo.industryIdentifiers || []).some(x => x.identifier === isbn || x.identifier === i10));
+    const v = hit?.volumeInfo;
+    if (v?.title) return {
+      title: v.title + (v.subtitle ? ': ' + v.subtitle : ''), authors: (v.authors || []).join(', '),
+      publisher: v.publisher || '', year: yr(v.publishedDate), pages: v.pageCount || null,
       cover: (v.imageLinks?.thumbnail || '').replace('http:', 'https:')
     };
-  } catch (e) { /* not found */ }
+  }
   return null;
 }
 
-async function addIsbn(isbn, status) {
-  if (books.some(b => b.isbn === isbn)) return toast('Already in your library');
-  const m = await lookup(isbn);
-  const b = { isbn, status, rating: 0, review: '', added: Date.now(),
-    ...(m || { title: 'ISBN ' + isbn, authors: '', publisher: '', year: '', pages: null, cover: '' }) };
-  if (books.some(x => x.isbn === isbn)) return;
-  await put(b); books.push(b); render();
-  toast(m ? 'Added: ' + b.title : 'Not found: open the book and fill in the details');
+async function viaOL(isbn) {
+  const r = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
+  const d = r.ok ? (await r.json())['ISBN:' + isbn] : null;
+  if (d?.title) return {
+    title: d.title + (d.subtitle ? ': ' + d.subtitle : ''), authors: (d.authors || []).map(a => a.name).join(', '),
+    publisher: d.publishers?.[0]?.name || '', year: yr(d.publish_date), pages: d.number_of_pages || null,
+    cover: d.cover?.medium || ''
+  };
+  const s = await fetch(`https://openlibrary.org/search.json?q=isbn:${isbn}&fields=title,author_name,publisher,number_of_pages_median,cover_i&limit=1`);
+  const w = s.ok ? (await s.json()).docs?.[0] : null;
+  return w?.title ? {
+    title: w.title, authors: (w.author_name || []).join(', '), publisher: w.publisher?.[0] || '', year: '',
+    pages: w.number_of_pages_median || null, cover: w.cover_i ? `https://covers.openlibrary.org/b/id/${w.cover_i}-M.jpg` : ''
+  } : null;
 }
+
+async function lookup(isbn) {
+  const srcs = [['Google Books', viaGoogle], ['Open Library', viaOL]];
+  const res = await Promise.allSettled(srcs.map(([n, f]) => f(isbn).catch(e => { throw new Error(e instanceof TypeError ? n + ' is unreachable' : e.message); })));
+  const got = [], errs = [];
+  res.forEach((r, i) => {
+    if (r.status === 'rejected') errs.push(r.reason.message);
+    else if (r.value) got.push({ ...r.value, src: srcs[i][0] });
+  });
+  if (!got.length) return { m: null, errs };
+  const m = { covers: got.map(g => g.cover).filter(Boolean), src: got.map(g => g.src).join(' + ') };
+  for (const k of ['title', 'authors', 'publisher', 'year', 'pages']) m[k] = got.map(g => g[k]).find(Boolean) || (k === 'pages' ? null : '');
+  return { m, errs };
+}
+
+const coverList = b => [...new Set([b.cover, ...(b.covers || []),
+  `https://covers.openlibrary.org/b/isbn/${b.isbn}-M.jpg?default=false`,
+  `https://books.google.com/books/content?vid=ISBN${b.isbn}&printsec=frontcover&img=1&zoom=1`].filter(Boolean))];
+
+const isBlank = (b, k) => !b[k] || (k === 'title' && /^ISBN \d/.test(b[k]));
+const mergeMeta = (b, m) => {
+  for (const k of ['title', 'authors', 'publisher', 'year', 'pages']) if (isBlank(b, k) && m[k]) b[k] = m[k];
+  b.covers = m.covers; b.src = m.src;
+};
+
+async function addNow(isbn, status) {
+  if (books.some(b => b.isbn === isbn)) return toast('Already in your library');
+  const { m, errs } = await lookup(isbn);
+  const b = { isbn, status, rating: 0, review: '', added: Date.now(),
+    ...(m || { title: 'ISBN ' + isbn, authors: '', publisher: '', year: '', pages: null }) };
+  await put(b); books.push(b); render();
+  toast(m ? 'Added: ' + b.title : 'Not found' + (errs[0] ? ': ' + errs[0] : '. Open the book to fill in the details'));
+}
+let queue = Promise.resolve();
+const addIsbn = (isbn, status) => (queue = queue.then(() => addNow(isbn, status)).catch(() => toast('Something went wrong, try again')));
 
 /* ---------- UI ---------- */
 function toast(msg) {
@@ -82,7 +125,7 @@ function toast(msg) {
 }
 
 const row = b => `<button class="book s-${esc(b.status)}" data-i="${esc(b.isbn)}">
-  ${b.cover ? `<img src="${esc(b.cover)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
+  <img src="${esc(coverList(b)[0])}" data-b="${esc(b.isbn)}" data-n="1" alt="" loading="lazy">
   <span class="t"><b>${esc(b.title)}</b><i>${esc(b.authors)}</i>
   <small>${b.rating ? `<span class="star">${'★'.repeat(b.rating)}</span> ` : ''}${STATUS[b.status] || ''}</small></span></button>`;
 
@@ -107,7 +150,12 @@ $('#chips').onclick = e => {
   render();
 };
 $('#q').oninput = render;
-$('#list').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+const nextCover = img => {
+  const b = books.find(x => x.isbn === img.dataset.b), list = b ? coverList(b) : [], n = +img.dataset.n;
+  if (list[n]) { img.dataset.n = n + 1; img.src = list[n]; } else img.style.visibility = 'hidden';
+};
+$('#list').addEventListener('error', e => { if (e.target.tagName === 'IMG') nextCover(e.target); }, true);
+$('#list').addEventListener('load', e => { if (e.target.tagName === 'IMG' && e.target.naturalWidth <= 1) nextCover(e.target); }, true);
 
 /* ---------- Book details ---------- */
 const paintStars = () => $('#fStars').innerHTML = [1, 2, 3, 4, 5]
@@ -116,11 +164,20 @@ $('#fStars').onclick = e => {
   const n = +e.target.dataset.r; if (!n) return;
   rating = rating === n ? 0 : n; paintStars();
 };
+const fillForm = () => {
+  $('#fTitle').value = cur.title; $('#fAuthors').value = cur.authors;
+  $('#fMeta').textContent = [cur.publisher, cur.year, cur.pages && cur.pages + ' pages', 'ISBN ' + cur.isbn, cur.src && 'via ' + cur.src].filter(Boolean).join(', ');
+};
+$('#fRetry').onclick = async () => {
+  toast('Looking up…');
+  const { m, errs } = await lookup(cur.isbn);
+  if (!m) return toast('Still not found' + (errs[0] ? ': ' + errs[0] : ''));
+  mergeMeta(cur, m); await put(cur); render(); fillForm(); toast('Updated from ' + m.src);
+};
 $('#list').onclick = e => {
   const el = e.target.closest('.book'); if (!el) return;
   cur = books.find(b => b.isbn === el.dataset.i); rating = cur.rating || 0;
-  $('#fTitle').value = cur.title; $('#fAuthors').value = cur.authors;
-  $('#fMeta').textContent = [cur.publisher, cur.year, cur.pages && cur.pages + ' pages', 'ISBN ' + cur.isbn].filter(Boolean).join(', ');
+  fillForm();
   $('#fStatus').value = cur.status; $('#fReview').value = cur.review || '';
   paintStars(); $('#bookDlg').showModal();
 };
@@ -168,7 +225,21 @@ $('#manualBtn').onclick = () => {
 };
 
 /* ---------- Backup ---------- */
-$('#backupBtn').onclick = () => $('#backupDlg').showModal();
+$('#backupBtn').onclick = () => { $('#gkey').value = cfg('gkey'); $('#backupDlg').showModal(); };
+$('#saveKey').onclick = () => { setCfg('gkey', $('#gkey').value); toast('Key saved'); };
+$('#retryAll').onclick = async () => {
+  setCfg('gkey', $('#gkey').value);
+  const miss = books.filter(b => /^ISBN \d/.test(b.title));
+  if (!miss.length) return toast('Nothing to retry');
+  let ok = 0;
+  for (const [i, b] of miss.entries()) {
+    toast(`Retrying ${i + 1} of ${miss.length}…`);
+    const { m } = await lookup(b.isbn);
+    if (m) { mergeMeta(b, m); await put(b); ok++; }
+    await new Promise(r => setTimeout(r, 600));
+  }
+  render(); toast(`Found ${ok} of ${miss.length}`);
+};
 $('#backupClose').onclick = () => $('#backupDlg').close();
 $('#exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify({ version: 1, books }, null, 1)], { type: 'application/json' });
